@@ -18,7 +18,6 @@ import {
   PauseCircle,
   RefreshCw,
   Share2,
-  Shield,
   Sun,
   Users,
   WifiOff,
@@ -515,17 +514,6 @@ export function VotingRoom({
                   {isPaused && <PauseCircle className="h-3.5 w-3.5" />}
                   {isClosed && <Lock className="h-3.5 w-3.5" />}
                   <span>{dict.status[poll.effectiveStatus]}</span>
-                </span>
-
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-line-subtle bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-secondary">
-                  <Shield className="h-3.5 w-3.5 text-accent" />
-                  <span>
-                    {poll.votingMode === "INVITATION"
-                      ? dict.poll.modeInvitation
-                      : poll.votingMode === "DEVICE_BROWSER"
-                        ? dict.poll.modeDeviceBrowser
-                        : dict.poll.modeStrictIp}
-                  </span>
                 </span>
               </div>
 

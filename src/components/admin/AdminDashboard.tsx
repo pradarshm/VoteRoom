@@ -887,8 +887,10 @@ export function AdminDashboard({
             {deleteTarget.votes > 0 ? (
               <p className="mt-2 text-xs leading-relaxed text-ink-secondary">
                 This poll has <strong className="text-ink-primary">{deleteTarget.votes}</strong> accepted{" "}
-                {deleteTarget.votes === 1 ? "ballot" : "ballots"}. Ballots are immutable and cannot be deleted.
-                Use <strong>Manage Poll → Close / Archive</strong> to hide it cleanly instead.
+                {deleteTarget.votes === 1 ? "ballot" : "ballots"}. Ballots are immutable and cannot be deleted.{" "}
+                {deleteTarget.status === "ARCHIVED"
+                  ? "This poll is already archived — click Hide archived above the poll list to hide it."
+                  : "Use Manage Poll → Close / Archive to hide it cleanly instead."}
               </p>
             ) : deleteTarget.status !== "DRAFT" && deleteTarget.status !== "ARCHIVED" ? (
               <p className="mt-2 text-xs leading-relaxed text-ink-secondary">
