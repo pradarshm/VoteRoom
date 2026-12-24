@@ -1,0 +1,312 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AdminRole {
+  OWNER
+  ADMIN
+  MODERATOR
+}
+
+enum PollStatus {
+  DRAFT
+  SCHEDULED
+  LIVE
+  PAUSED
+  CLOSED
+  ARCHIVED
+}
+
+enum VotingMode {
+  STRICT_IP
+  DEVICE_BROWSER
+  INVITATION
+}
+
+enum ResultVisibility {
+  LIVE
+  AFTER_VOTING
+  AFTER_CLOSE
+}
+
+enum ActivityMode {
+  LIVE_20
+  DELAYED_GROUPED
+  OFF
+}
+
+enum OpinionMode {
+  DISABLED
+  ADMIN_ONLY
+  MODERATED_PUBLIC
+}
+
+enum OpinionModerationState {
+  PENDING
+  APPROVED
+  HIDDEN
+  REMOVED
+}
+
+enum MetricEventType {
+  DUPLICATE_IP
+  DUPLICATE_DEVICE
+  MISSING_DEVICE_CREDENTIAL
+  DUPLICATE_INVITATION
+  INVALID_INVITATION
+  RATE_LIMITED
+  SUSPICIOUS_BURST
+  VERIFICATION_FAILED
+  VERIFICATION_OUTAGE
+  CLOSED_POLL_ATTEMPT
+}
+
+model AdminUser {
+  id                 String              @id @default(uuid())
+  email              String              @unique
+  name               String
+  passwordHash       String
+  role               AdminRole           @default(OWNER)
+  mfaEnabled         Boolean             @default(false)
+  mfaSecretEncrypted String?
+  isActive           Boolean             @default(true)
+  lastLoginAt        DateTime?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  sessions           AdminSession[]
+  recoveryCodes      AdminRecoveryCode[]
+  pollsCreated       Poll[]              @relation("PollCreator")
+  moderatedOpinions  Opinion[]           @relation("OpinionModerator")
+  auditLogs          AdminAuditLog[]
+}
+
+model AdminRecoveryCode {
+  id        String    @id @default(uuid())
+  adminId   String
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  admin     AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+}
+
+model AdminSession {
+  id               String    @id @default(uuid())
+  adminId          String
+  tokenHash        String    @unique
+  mfaVerified      Boolean   @default(false)
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  userAgentSummary String?
+  createdAt        DateTime  @default(now())
+  admin            AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+  @@index([expiresAt])
+}
+
+model Poll {
+  id                       String            @id @default(uuid())
+  slug                     String            @unique
+  title                    String
+  titleHi                  String?
+  description              String?
+  descriptionHi            String?
+  rules                    String?
+  rulesHi                  String?
+  bannerKey                String?
+  status                   PollStatus        @default(DRAFT)
+  votingMode               VotingMode        @default(STRICT_IP)
+  resultVisibility         ResultVisibility  @default(LIVE)
+  activityMode             ActivityMode      @default(LIVE_20)
+  opinionMode              OpinionMode       @default(ADMIN_ONLY)
+  shuffleCandidates        Boolean           @default(false)
+  isFeatured               Boolean           @default(false)
+  startsAt                 DateTime
+  endsAt                   DateTime
+  publishedAt              DateTime?
+  pausedAt                 DateTime?
+  closedAt                 DateTime?
+  archivedAt               DateTime?
+  timezone                 String            @default("Asia/Kolkata")
+  eligibilitySecretVersion Int               @default(1)
+  retentionDeleteAfter     DateTime?
+  eligibilityCleanedAt     DateTime?
+  contactEmail             String?
+  privacyNotice            String?
+  privacyNoticeHi          String?
+  createdById              String?
+  createdAt                DateTime          @default(now())
+  updatedAt                DateTime          @updatedAt
+
+  createdBy        AdminUser?          @relation("PollCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  candidates       Candidate[]
+  ballots          Ballot[]
+  eligibilityClaims EligibilityClaim[]
+  invitations      InvitationCode[]
+  receipts         SubmissionReceipt[]
+  opinions         Opinion[]
+  metricEvents     PollMetricEvent[]
+  auditLogs        AdminAuditLog[]
+
+  @@index([status, isFeatured])
+  @@index([startsAt, endsAt])
+}
+
+model Candidate {
+  id          String   @id @default(uuid())
+  pollId      String
+  name        String
+  nameHi      String?
+  bio         String?
+  bioHi       String?
+  photoKey    String?
+  photoFocalX Float    @default(50)
+  photoFocalY Float    @default(50)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  poll    Poll     @relation(fields: [pollId], references: [id], onDelete: Restrict)
+  ballots Ballot[]
+
+  @@unique([pollId, id])
+  @@index([pollId, sortOrder])
+}
+
+/// Privacy boundary: Ballot contains NO voter IP, eligibility key, session ID,
+/// invitation reference, browser info, opinion, or sequential public ID.
+model Ballot {
+  id           String   @id @default(uuid())
+  displayKey   String   @unique
+  pollId       String
+  candidateId  String
+  acceptedAt   DateTime @default(now())
+  coarseBucket DateTime
+  hourBucket   DateTime
+
+  poll      Poll      @relation(fields: [pollId], references: [id], onDelete: Restrict)
+  candidate Candidate @relation(fields: [pollId, candidateId], references: [pollId, id], onDelete: Restrict)
+
+  @@index([pollId, acceptedAt(sort: Desc)])
+  @@index([pollId, candidateId])
+  @@index([pollId, hourBucket])
+}
+
+/// Privacy boundary: EligibilityClaim stores ONLY HMAC-SHA-256(secret, pollId + canonicalIp)
+/// and has NO link to Ballot, Candidate, or Opinion.
+model EligibilityClaim {
+  id             String   @id @default(uuid())
+  pollId         String
+  eligibilityKey String
+  secretVersion  Int
+  claimedAt      DateTime @default(now())
+
+  poll Poll @relation(fields: [pollId], references: [id], onDelete: Restrict)
+
+  @@unique([pollId, eligibilityKey])
+  @@index([pollId, claimedAt])
+}
+
+/// Single-use high-entropy invitation codes stored strictly as digests.
+/// NO link to Ballot, Candidate, or Opinion.
+model InvitationCode {
+  id         String    @id @default(uuid())
+  pollId     String
+  codeDigest String
+  batchId    String
+  label      String?
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  redeemedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  poll Poll @relation(fields: [pollId], references: [id], onDelete: Restrict)
+
+  @@unique([pollId, codeDigest])
+  @@index([pollId, batchId])
+  @@index([pollId, redeemedAt])
+}
+
+/// Idempotency replay record and "after voting" receipt proof.
+/// Stores payloadHash (never raw candidateId) so conflicting replays can be rejected
+/// without revealing the original selection or linking receipt to Ballot.
+model SubmissionReceipt {
+  id               String   @id @default(uuid())
+  pollId           String
+  sessionKeyHash   String
+  idempotencyKey   String
+  payloadHash      String
+  receiptTokenHash String   @unique
+  status           String   @default("ACCEPTED")
+  createdAt        DateTime @default(now())
+
+  poll Poll @relation(fields: [pollId], references: [id], onDelete: Restrict)
+
+  @@unique([pollId, idempotencyKey])
+  @@index([pollId, sessionKeyHash])
+}
+
+/// Privacy boundary: Opinion is stored independently with NO candidateId,
+/// NO ballotId, and NO eligibilityKey.
+model Opinion {
+  id              String                 @id @default(uuid())
+  pollId          String
+  body            String                 @db.VarChar(500)
+  publicConsent   Boolean                @default(false)
+  moderationState OpinionModerationState @default(PENDING)
+  timeBucket      DateTime
+  moderatedById   String?
+  moderatedAt     DateTime?
+  createdAt       DateTime               @default(now())
+
+  poll        Poll       @relation(fields: [pollId], references: [id], onDelete: Restrict)
+  moderatedBy AdminUser? @relation("OpinionModerator", fields: [moderatedById], references: [id], onDelete: SetNull)
+
+  @@index([pollId, moderationState, createdAt(sort: Desc)])
+}
+
+/// Aggregated non-identifying attempt metrics for the admin dashboard.
+model PollMetricEvent {
+  id         String          @id @default(uuid())
+  pollId     String
+  eventType  MetricEventType
+  hourBucket DateTime
+  count      Int             @default(0)
+
+  poll Poll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, eventType, hourBucket])
+  @@index([pollId, hourBucket])
+}
+
+/// Append-only audit trail (UPDATE and DELETE blocked by PostgreSQL trigger).
+model AdminAuditLog {
+  id          String   @id @default(uuid())
+  adminId     String?
+  action      String
+  pollId      String?
+  reason      String?
+  changesJson Json?
+  createdAt   DateTime @default(now())
+
+  admin AdminUser? @relation(fields: [adminId], references: [id], onDelete: SetNull)
+  poll  Poll?      @relation(fields: [pollId], references: [id], onDelete: SetNull)
+
+  @@index([pollId, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+}
+
+/// Persistent site-wide admin configuration (e.g. toggling public visibility of demo polls).
+model SiteSetting {
+  key         String   @id
+  valueJson   Json
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}

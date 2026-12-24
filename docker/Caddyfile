@@ -1,0 +1,48 @@
+# Caddy Reverse Proxy Gateway for VoteRoom
+# Overwrites incoming client IP headers with the verified TCP peer address
+# and attaches the shared TRUSTED_PROXY_SECRET so app origin refuses spoofed headers.
+#
+# For production with a real domain, replace `:80` with `vote.yourdomain.com`
+# and Caddy will automatically issue & renew HTTPS certificates via Let's Encrypt.
+
+{$GATEWAY_ADDRESS::80} {
+  encode zstd gzip
+
+  @admin_preview path_regexp ^/admin/polls/[^/]+/preview/?$
+
+  header {
+    X-Content-Type-Options "nosniff"
+    Referrer-Policy "strict-origin-when-cross-origin"
+    Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    -Server
+  }
+
+  # Allow same-origin iframe strictly on the authenticated admin draft preview route.
+  header @admin_preview {
+    X-Frame-Options "SAMEORIGIN"
+    Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; frame-src 'self' https://challenges.cloudflare.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://challenges.cloudflare.com; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+  }
+
+  header not @admin_preview {
+    X-Frame-Options "DENY"
+    Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; frame-src 'self' https://challenges.cloudflare.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://challenges.cloudflare.com; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+  }
+
+  # Disable buffering specifically for Server-Sent Events live stream
+  handle /api/polls/*/stream {
+    reverse_proxy app:3000 {
+      flush_interval -1
+      header_up X-VoteRoom-Verified-IP {remote_host}
+      header_up X-VoteRoom-Proxy-Secret {$TRUSTED_PROXY_SECRET}
+      header_up -X-Forwarded-For
+    }
+  }
+
+  handle {
+    reverse_proxy app:3000 {
+      header_up X-VoteRoom-Verified-IP {remote_host}
+      header_up X-VoteRoom-Proxy-Secret {$TRUSTED_PROXY_SECRET}
+      header_up -X-Forwarded-For
+    }
+  }
+}

@@ -1,0 +1,132 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root,
+.dark {
+  color-scheme: dark;
+  --canvas: #0b1020;
+  --surface: #141d31;
+  --surface-elevated: #1a253d;
+  --surface-muted: #101729;
+  --ink-primary: #f4f7ff;
+  --ink-secondary: #cbd5ea;
+  --ink-muted: #8fa0c0;
+  --line-subtle: rgba(156, 175, 255, 0.14);
+  --line-strong: rgba(156, 175, 255, 0.28);
+  --accent: #9cafff;
+  --accent-hover: #b4c3ff;
+  --accent-ink: #0b1020;
+  --live: #34d399;
+  --danger: #fb7185;
+  --warning: #fbbf24;
+  --bar-track: rgba(143, 160, 192, 0.16);
+}
+
+.light {
+  color-scheme: light;
+  --canvas: #f4f6fb;
+  --surface: #ffffff;
+  --surface-elevated: #f8faff;
+  --surface-muted: #edf1f9;
+  --ink-primary: #0f172a;
+  --ink-secondary: #334155;
+  --ink-muted: #526178;
+  --line-subtle: rgba(15, 23, 42, 0.11);
+  --line-strong: rgba(59, 91, 219, 0.28);
+  --accent: #3652d9;
+  --accent-hover: #2942bd;
+  --accent-ink: #ffffff;
+  --live: #059669;
+  --danger: #be123c;
+  --warning: #b45309;
+  --bar-track: rgba(15, 23, 42, 0.09);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background-color: var(--canvas);
+  color: var(--ink-primary);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+
+/* Clear accessible focus ring across dark & light modes */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Clean scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 999px;
+}
+
+/* Print-friendly final report styling (high contrast even when printing from dark mode) */
+@media print {
+  :root,
+  .dark,
+  .light {
+    color-scheme: light !important;
+    --canvas: #ffffff !important;
+    --surface: #ffffff !important;
+    --surface-elevated: #f8fafc !important;
+    --surface-muted: #f1f5f9 !important;
+    --ink-primary: #0f172a !important;
+    --ink-secondary: #334155 !important;
+    --ink-muted: #475569 !important;
+    --line-subtle: #cbd5e1 !important;
+    --line-strong: #94a3b8 !important;
+    --accent: #1d4ed8 !important;
+    --accent-ink: #ffffff !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-card {
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    break-inside: avoid;
+  }
+}

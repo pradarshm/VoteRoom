@@ -1,0 +1,107 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-voteroom}
+      POSTGRES_USER: ${POSTGRES_USER:-voteroom}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-voteroom} -d ${POSTGRES_DB:-voteroom}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "100"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      APP_NAME: ${APP_NAME:-VoteRoom}
+      APP_URL: ${APP_URL:?Set APP_URL in .env}
+      DEFAULT_TIMEZONE: ${DEFAULT_TIMEZONE:-Asia/Kolkata}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-voteroom}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-voteroom}?schema=public
+      REDIS_URL: redis://redis:6379/0
+      ELIGIBILITY_HMAC_SECRET_CURRENT_VERSION: ${ELIGIBILITY_HMAC_SECRET_CURRENT_VERSION:-1}
+      ELIGIBILITY_HMAC_SECRET_V1: ${ELIGIBILITY_HMAC_SECRET_V1:?Set ELIGIBILITY_HMAC_SECRET_V1}
+      DEVICE_CREDENTIAL_HMAC_SECRET: ${DEVICE_CREDENTIAL_HMAC_SECRET:-}
+      SESSION_HMAC_SECRET: ${SESSION_HMAC_SECRET:?Set SESSION_HMAC_SECRET}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?Set MFA_ENCRYPTION_KEY}
+      TRUSTED_PROXY_MODE: gateway
+      TRUSTED_PROXY_SECRET: ${TRUSTED_PROXY_SECRET:?Set TRUSTED_PROXY_SECRET}
+      TURNSTILE_MODE: ${TURNSTILE_MODE:-live}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:?Set TURNSTILE_SITE_KEY}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:?Set TURNSTILE_SECRET_KEY}
+      TURNSTILE_EXPECTED_HOSTNAME: ${TURNSTILE_EXPECTED_HOSTNAME:?Set TURNSTILE_EXPECTED_HOSTNAME}
+      REQUIRE_ADMIN_MFA: "true"
+      ENABLE_LOCAL_TEST_IP_ADAPTER: "false"
+      UPLOAD_STORAGE_MODE: local
+      UPLOAD_DIR: /app/data/uploads
+      ELIGIBILITY_RETENTION_DAYS: ${ELIGIBILITY_RETENTION_DAYS:-30}
+    volumes:
+      - uploads:/app/data/uploads
+    # App origin is intentionally NOT exposed to the host/public — only Caddy gateway is exposed.
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal
+
+  gateway:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      GATEWAY_ADDRESS: ${GATEWAY_ADDRESS:-:80}
+      TRUSTED_PROXY_SECRET: ${TRUSTED_PROXY_SECRET:?Set TRUSTED_PROXY_SECRET}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - internal
+
+volumes:
+  pgdata:
+  redisdata:
+  uploads:
+  caddy_data:
+  caddy_config:
+
+networks:
+  internal:
+    driver: bridge
