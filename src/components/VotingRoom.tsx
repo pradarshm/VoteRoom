@@ -438,14 +438,6 @@ export function VotingRoom({
             <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
               {dict.poll.noFeaturedBody}
             </p>
-            <div className="mt-6">
-              <Link
-                href="/admin/login"
-                className="inline-flex min-h-[44px] items-center justify-center rounded-control border border-line-strong bg-surface-elevated px-5 text-sm font-medium text-ink-primary transition hover:border-accent"
-              >
-                {dict.nav.admin}
-              </Link>
-            </div>
           </div>
         </main>
       </div>
@@ -1271,12 +1263,6 @@ export function VotingRoom({
                   {dict.footer.contact}
                 </a>
               )}
-              <Link
-                href="/admin/login"
-                className="inline-flex min-h-[36px] items-center text-ink-muted hover:text-accent hover:underline"
-              >
-                {dict.nav.admin}
-              </Link>
             </div>
           </div>
 

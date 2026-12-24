@@ -30,7 +30,7 @@ export default async function AdminPollPreviewPage(context: {
     <VotingRoom
       initialSnapshot={snapshot}
       initialLocale="en"
-      initialTheme="dark"
+      initialTheme="light"
       productName={APP_CONFIG.productName}
       canonicalBaseUrl={process.env.APP_URL || "http://localhost:3000"}
       isPreview

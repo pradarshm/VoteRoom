@@ -12,7 +12,7 @@ export default async function HomePage() {
   const cookieStore = await cookies();
   const locale = normalizeLocale(cookieStore.get(APP_CONFIG.langCookieName)?.value);
   const theme =
-    cookieStore.get(APP_CONFIG.themeCookieName)?.value === "light" ? "light" : "dark";
+    cookieStore.get(APP_CONFIG.themeCookieName)?.value === "dark" ? "dark" : "light";
 
   const featuredSlug = await getFeaturedPollSlug();
   let snapshot = null;

@@ -34,7 +34,7 @@ export default async function PollPage(context: {
   const cookieStore = await cookies();
   const locale = normalizeLocale(cookieStore.get(APP_CONFIG.langCookieName)?.value);
   const theme =
-    cookieStore.get(APP_CONFIG.themeCookieName)?.value === "light" ? "light" : "dark";
+    cookieStore.get(APP_CONFIG.themeCookieName)?.value === "dark" ? "dark" : "light";
 
   const pollMeta = await prisma.poll.findUnique({
     where: { slug },

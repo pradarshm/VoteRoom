@@ -26,7 +26,7 @@ export default async function RootLayout({
   const cookieStore = await cookies();
   const themeCookie = cookieStore.get(APP_CONFIG.themeCookieName)?.value;
   const langCookie = cookieStore.get(APP_CONFIG.langCookieName)?.value;
-  const initialTheme = themeCookie === "light" ? "light" : "dark";
+  const initialTheme = themeCookie === "dark" ? "dark" : "light";
   const initialLang = langCookie === "hi" ? "hi" : "en";
 
   return (
