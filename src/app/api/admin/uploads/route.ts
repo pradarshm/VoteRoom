@@ -63,7 +63,7 @@ export async function POST(request: Request) {
   if (!result.ok) {
     return jsonNoStore(
       { error: result.code, message: result.message },
-      { status: 400 }
+      { status: result.code === "STORAGE_FAILED" ? 500 : 400 }
     );
   }
 

@@ -30,7 +30,7 @@ const envSchema = z.object({
     .optional()
     .transform((v) => v === "true"),
   LOCAL_TEST_IP_ADAPTER_SECRET: z.string().optional().default(""),
-  UPLOAD_STORAGE_MODE: z.enum(["local", "s3"]).default("local"),
+  UPLOAD_STORAGE_MODE: z.enum(["local", "database", "s3"]).default("local"),
   UPLOAD_DIR: z.string().min(1).default("./data/uploads"),
   ELIGIBILITY_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
 });

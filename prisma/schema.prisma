@@ -310,3 +310,12 @@ model SiteSetting {
   updatedById String?
   updatedAt   DateTime @updatedAt
 }
+
+/// Persistent validated WebP image storage for serverless deployments (e.g. Vercel).
+model MediaAsset {
+  key         String   @id
+  contentType String   @default("image/webp")
+  bytes       Bytes
+  byteSize    Int
+  createdAt   DateTime @default(now())
+}

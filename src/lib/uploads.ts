@@ -3,9 +3,34 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { APP_CONFIG } from "@/lib/config";
+import { prisma } from "@/lib/db";
+import { logger } from "@/lib/logger";
 
 const SAFE_MEDIA_KEY_REGEX = /^[a-f0-9-]{36}\.webp$/i;
 const ALLOWED_FORMATS = new Set(["jpeg", "png", "webp"]);
+let mediaTableEnsured = false;
+
+function shouldUseDbStorage(): boolean {
+  return (
+    process.env.UPLOAD_STORAGE_MODE === "database" ||
+    process.env.VERCEL === "1"
+  );
+}
+
+async function ensureMediaAssetTable(): Promise<void> {
+  if (mediaTableEnsured) return;
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS "MediaAsset" (
+      "key" TEXT NOT NULL,
+      "contentType" TEXT NOT NULL DEFAULT 'image/webp',
+      "bytes" BYTEA NOT NULL,
+      "byteSize" INTEGER NOT NULL,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "MediaAsset_pkey" PRIMARY KEY ("key")
+    )
+  `);
+  mediaTableEnsured = true;
+}
 
 export function getUploadDir(): string {
   const dir = process.env.UPLOAD_DIR || "./data/uploads";
@@ -31,7 +56,8 @@ export type ImageValidationError =
   | "EMPTY_FILE"
   | "INVALID_FORMAT"
   | "DIMENSIONS_TOO_LARGE"
-  | "DECODE_FAILED";
+  | "DECODE_FAILED"
+  | "STORAGE_FAILED";
 
 export type ProcessedImageResult =
   | { ok: true; key: string; width: number; height: number; byteSize: number }
@@ -40,7 +66,7 @@ export type ProcessedImageResult =
 /**
  * Validates actual decoded image bytes using sharp (rejecting SVG, HTML, executables,
  * spoofed extensions), caps pixel dimensions, strips EXIF/metadata, re-encodes to WebP,
- * and saves under a fresh UUID key so later edits never overwrite live candidate images.
+ * and saves under a fresh UUID key (PostgreSQL MediaAsset on Vercel, local disk in dev/Docker).
  */
 export async function processAndStoreImage(
   buffer: Buffer,
@@ -73,6 +99,7 @@ export async function processAndStoreImage(
     };
   }
 
+  let output: { data: Buffer; info: sharp.OutputInfo };
   try {
     const metadata = await sharp(buffer, { limitInputPixels: APP_CONFIG.maxImagePixels })
       .metadata();
@@ -101,10 +128,11 @@ export async function processAndStoreImage(
       };
     }
 
-    const maxSize = kind === "banner" ? { width: 1600, height: 640 } : { width: 960, height: 960 };
+    const maxSize =
+      kind === "banner" ? { width: 1600, height: 640 } : { width: 960, height: 960 };
 
     // Re-encode with metadata stripped (.rotate() applies EXIF orientation then drops EXIF).
-    const output = await sharp(buffer, { limitInputPixels: APP_CONFIG.maxImagePixels })
+    output = await sharp(buffer, { limitInputPixels: APP_CONFIG.maxImagePixels })
       .rotate()
       .resize(maxSize.width, maxSize.height, {
         fit: "inside",
@@ -112,11 +140,34 @@ export async function processAndStoreImage(
       })
       .webp({ quality: 84, effort: 4 })
       .toBuffer({ resolveWithObject: true });
+  } catch (err) {
+    logger.warn("image_decode_failed", {
+      message: err instanceof Error ? err.message : "Decode error",
+    });
+    return {
+      ok: false,
+      code: "DECODE_FAILED",
+      message: "File could not be decoded as a safe JPEG, PNG, or WebP image.",
+    };
+  }
 
-    const key = `${crypto.randomUUID()}.webp`;
-    const uploadDir = getUploadDir();
-    await fs.mkdir(uploadDir, { recursive: true });
-    await fs.writeFile(path.join(uploadDir, key), output.data);
+  const key = `${crypto.randomUUID()}.webp`;
+  try {
+    if (shouldUseDbStorage()) {
+      await ensureMediaAssetTable();
+      await prisma.mediaAsset.create({
+        data: {
+          key,
+          contentType: "image/webp",
+          bytes: new Uint8Array(output.data),
+          byteSize: output.info.size,
+        },
+      });
+    } else {
+      const uploadDir = getUploadDir();
+      await fs.mkdir(uploadDir, { recursive: true });
+      await fs.writeFile(path.join(uploadDir, key), output.data);
+    }
 
     return {
       ok: true,
@@ -125,16 +176,38 @@ export async function processAndStoreImage(
       height: output.info.height,
       byteSize: output.info.size,
     };
-  } catch {
+  } catch (err) {
+    logger.error("image_storage_failed", {
+      mode: shouldUseDbStorage() ? "database" : "local",
+      message: err instanceof Error ? err.message : "Storage write error",
+    });
     return {
       ok: false,
-      code: "DECODE_FAILED",
-      message: "File could not be decoded as a safe JPEG, PNG, or WebP image.",
+      code: "STORAGE_FAILED",
+      message: "Image could not be saved right now. Please try again.",
     };
   }
 }
 
 export async function readMediaBytes(key: string): Promise<Buffer | null> {
+  if (!isValidMediaKey(key)) return null;
+
+  if (shouldUseDbStorage()) {
+    try {
+      await ensureMediaAssetTable();
+      const row = await prisma.mediaAsset.findUnique({
+        where: { key },
+        select: { bytes: true },
+      });
+      if (row) return Buffer.from(row.bytes);
+    } catch (err) {
+      logger.error("image_read_failed", {
+        mode: "database",
+        message: err instanceof Error ? err.message : "DB read error",
+      });
+    }
+  }
+
   const fullPath = getMediaFilePath(key);
   if (!fullPath) return null;
   try {
